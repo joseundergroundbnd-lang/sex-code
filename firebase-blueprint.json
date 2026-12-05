@@ -1,0 +1,61 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil y progreso sincronizado en la nube del estudiante de SEX CODE – Love Coach",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID del propietario" },
+        "displayName": { "type": "string", "description": "Nombre visible del usuario" },
+        "email": { "type": "string", "description": "Correo electrónico autenticado" },
+        "role": { "type": "string", "enum": ["member"], "description": "Rol del usuario" },
+        "listeningMinutes": { "type": "number", "description": "Minutos totales de audio escuchados" },
+        "streakDays": { "type": "number", "description": "Días consecutivos de práctica" },
+        "xp": { "type": "number", "description": "Puntos de evolución acumulados" },
+        "lastActiveDate": { "type": "string", "description": "Última fecha activa YYYY-MM-DD" },
+        "personalGoal": { "type": "string", "description": "Objetivo personal de evolución del usuario" },
+        "completedChapters": { "type": "array", "items": { "type": "string" } },
+        "favoriteChapters": { "type": "array", "items": { "type": "string" } },
+        "chapterPositions": { "type": "object", "description": "Mapa chapterId -> segundos reproducidos" },
+        "learnedCards": { "type": "array", "items": { "type": "string" } },
+        "favoriteCards": { "type": "array", "items": { "type": "string" } },
+        "completedLessons": { "type": "array", "items": { "type": "string" } },
+        "completedChallenges": { "type": "array", "items": { "type": "string" } },
+        "quizScores": { "type": "object", "description": "Mapa levelId -> porcentaje de aciertos" },
+        "weeklyMinutes": { "type": "array", "items": { "type": "number" } },
+        "walkPlaylist": { "type": "array", "items": { "type": "string" } },
+        "walkReminder": { "type": "object", "description": "Configuración de recordatorio de Modo Paseo" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "listeningMinutes", "streakDays", "xp", "createdAt", "updatedAt"]
+    },
+    "CoachSession": {
+      "title": "CoachSession",
+      "description": "Resumen guardado de una sesión con Valeria o evaluación del Simulador de Citas",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "UID del propietario" },
+        "mode": { "type": "string", "enum": ["coach", "simulator"] },
+        "title": { "type": "string" },
+        "scenarioId": { "type": "string" },
+        "messageCount": { "type": "integer" },
+        "evaluationScore": { "type": "integer" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "mode", "title", "messageCount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Documento privado del progreso, favoritos, objetivos y recordatorios del usuario"
+    },
+    "/users/{userId}/coachSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CoachSession" },
+      "description": "Historial resumido de sesiones de Coach y evaluaciones del Simulador de Citas"
+    }
+  }
+}

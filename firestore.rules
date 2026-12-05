@@ -1,0 +1,151 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    // Collection: /users/{userId}
+    // Document ID: userId (matches request.auth.uid)
+    // Fields: uid, displayName, email, role ('member'), listeningMinutes,
+    //         streakDays, xp, lastActiveDate, personalGoal,
+    //         completedChapters, favoriteChapters, chapterPositions,
+    //         learnedCards, favoriteCards, completedLessons,
+    //         completedChallenges, quizScores, weeklyMinutes,
+    //         walkPlaylist, walkReminder, createdAt, updatedAt
+    //
+    // Subcollection: /users/{userId}/coachSessions/{sessionId}
+    // Fields: uid, mode ('coach'|'simulator'), title, scenarioId,
+    //         messageCount, evaluationScore, summary, createdAt, updatedAt
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isAuthenticated()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isOwnerRead(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isNonNegNum(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+
+    function isShortString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasOnly([
+        'uid',
+        'displayName',
+        'email',
+        'role',
+        'listeningMinutes',
+        'streakDays',
+        'xp',
+        'lastActiveDate',
+        'personalGoal',
+        'completedChapters',
+        'favoriteChapters',
+        'chapterPositions',
+        'learnedCards',
+        'favoriteCards',
+        'completedLessons',
+        'completedChallenges',
+        'quizScores',
+        'weeklyMinutes',
+        'walkPlaylist',
+        'walkReminder',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.uid == userId
+      && data.role == 'member'
+      && (!('displayName' in data) || isShortString(data.displayName, 80))
+      && (!('email' in data) || isShortString(data.email, 140))
+      && isNonNegNum(data.listeningMinutes, 500000)
+      && isNonNegNum(data.streakDays, 5000)
+      && isNonNegNum(data.xp, 1000000)
+      && (!('lastActiveDate' in data) || isShortString(data.lastActiveDate, 20))
+      && (!('personalGoal' in data) || isShortString(data.personalGoal, 240))
+      && (!('completedChapters' in data) || (data.completedChapters is list && data.completedChapters.size() <= 30))
+      && (!('favoriteChapters' in data) || (data.favoriteChapters is list && data.favoriteChapters.size() <= 30))
+      && (!('chapterPositions' in data) || (data.chapterPositions is map && data.chapterPositions.size() <= 30))
+      && (!('learnedCards' in data) || (data.learnedCards is list && data.learnedCards.size() <= 100))
+      && (!('favoriteCards' in data) || (data.favoriteCards is list && data.favoriteCards.size() <= 100))
+      && (!('completedLessons' in data) || (data.completedLessons is list && data.completedLessons.size() <= 80))
+      && (!('completedChallenges' in data) || (data.completedChallenges is list && data.completedChallenges.size() <= 100))
+      && (!('quizScores' in data) || (data.quizScores is map && data.quizScores.size() <= 20))
+      && (!('weeklyMinutes' in data) || (data.weeklyMinutes is list && data.weeklyMinutes.size() <= 7))
+      && (!('walkPlaylist' in data) || (data.walkPlaylist is list && data.walkPlaylist.size() <= 30))
+      && (!('walkReminder' in data) || (data.walkReminder is map && data.walkReminder.size() <= 6));
+    }
+
+    function isValidCoachSession(data, userId) {
+      return data.keys().hasOnly([
+        'uid',
+        'mode',
+        'title',
+        'scenarioId',
+        'messageCount',
+        'evaluationScore',
+        'summary',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.uid == userId
+      && (data.mode == 'coach' || data.mode == 'simulator')
+      && isShortString(data.title, 120)
+      && (!('scenarioId' in data) || isShortString(data.scenarioId, 60))
+      && (data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 120)
+      && (!('evaluationScore' in data) || (data.evaluationScore is int && data.evaluationScore >= 0 && data.evaluationScore <= 100))
+      && (!('summary' in data) || isShortString(data.summary, 1000));
+    }
+
+    match /users/{userId} {
+      allow get: if isOwnerRead(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidUserProfile(request.resource.data, userId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidUserProfile(request.resource.data, userId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if isVerifiedOwner(userId);
+
+      match /coachSessions/{sessionId} {
+        allow get, list: if isOwnerRead(userId);
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidCoachSession(request.resource.data, userId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidCoachSession(request.resource.data, userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isVerifiedOwner(userId);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

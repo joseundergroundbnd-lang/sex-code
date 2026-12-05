@@ -1,0 +1,6 @@
+{
+  "name": "SEX CODE – Love Coach",
+  "description": "Ella te enseña. Tú evolucionas. Academia nocturna interactiva de comunicación, atracción y desarrollo personal con Radio del Amor, Modo Paseo, Fichas y Coach IA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
