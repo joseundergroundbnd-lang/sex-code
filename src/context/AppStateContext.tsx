@@ -310,7 +310,7 @@ export function AppStateProvider({children}: {children: React.ReactNode}) {
 
     const onEnded = () => {
       const chId = audioStateRef.current.currentChapterId;
-      setAudio((prev) => ({...prev, isPlaying: false, currentTime: 0}));
+      const mode = audioStateRef.current.narrationMode;
       setProgress((prev) => {
         const alreadyDone = prev.completedChapters.includes(chId);
         return {
@@ -321,14 +321,38 @@ export function AppStateProvider({children}: {children: React.ReactNode}) {
         };
       });
 
-      // Auto-advance if Walk Mode active or playlist continues
+      // Determine next chapter continuously (Walk Playlist if in Walk Mode, otherwise sequential Radio order)
+      let nextId: string | null = null;
       if (audioStateRef.current.walkModeActive) {
         const list = progressRef.current.walkPlaylist;
         const idx = list.indexOf(chId);
-        const nextId = idx >= 0 && idx + 1 < list.length ? list[idx + 1] : null;
-        if (nextId) {
-          void playChapterRef.current(nextId, audioStateRef.current.narrationMode, {walkMode: true});
+        if (idx >= 0 && idx + 1 < list.length) {
+          nextId = list[idx + 1];
+        } else {
+          const allIdx = CHAPTERS.findIndex((c) => c.id === chId);
+          if (allIdx >= 0 && allIdx + 1 < CHAPTERS.length) {
+            nextId = CHAPTERS[allIdx + 1].id;
+          }
         }
+      } else {
+        const allIdx = CHAPTERS.findIndex((c) => c.id === chId);
+        if (allIdx >= 0 && allIdx + 1 < CHAPTERS.length) {
+          nextId = CHAPTERS[allIdx + 1].id;
+        }
+      }
+
+      if (nextId) {
+        void playChapterRef.current(nextId, mode, {
+          walkMode: audioStateRef.current.walkModeActive,
+          fromStart: true,
+        });
+      } else {
+        setAudio((prev) => ({
+          ...prev,
+          isPlaying: false,
+          currentTime: 0,
+          audioNotice: 'Has completado los 24 capítulos de SEX CODE. ¡Enhorabuena!',
+        }));
       }
     };
 
@@ -647,56 +671,86 @@ export function AppStateProvider({children}: {children: React.ReactNode}) {
       }
 
       const script = mode === 'coach' ? chapter.mode2Script : chapter.mode1Script;
-      const utter = new SpeechSynthesisUtterance(script);
-      utter.lang = 'es-ES';
-      utter.rate = Math.min(2, Math.max(0.75, audioStateRef.current.playbackRate * 0.92));
-      utter.pitch = 0.92;
+      const sentences = script
+        .split(/(?<=[.!?])\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
 
       const voices = window.speechSynthesis.getVoices();
       const esFemale =
         voices.find((v) => v.lang.toLowerCase().startsWith('es-es') && /monica|helena|lucia|laura|female|google/i.test(v.name)) ||
         voices.find((v) => v.lang.toLowerCase().startsWith('es-es')) ||
         voices.find((v) => v.lang.toLowerCase().startsWith('es'));
-      if (esFemale) utter.voice = esFemale;
 
       const approxDuration = Math.max(35, Math.round(script.split(/\s+/).length / 2.3));
       let elapsed = 0;
+      let cancelled = false;
+      let chunkIdx = 0;
 
-      utter.onstart = () => {
-        setAudio((prev) => ({
-          ...prev,
-          isLoadingAudio: false,
-          isPlaying: true,
-          audioEngine: 'speech-fallback',
-          audioNotice: reason,
-          currentTime: 0,
-          duration: approxDuration,
-        }));
-        speechIntervalRef.current = window.setInterval(() => {
-          elapsed += 1;
+      const speakNext = () => {
+        if (cancelled) return;
+        if (chunkIdx >= sentences.length) {
+          stopSpeechFallback();
+          const allIdx = CHAPTERS.findIndex((c) => c.id === chapter.id);
+          const nextCh = allIdx >= 0 && allIdx + 1 < CHAPTERS.length ? CHAPTERS[allIdx + 1] : null;
+          if (nextCh) {
+            void playChapterRef.current(nextCh.id, mode, {
+              walkMode: audioStateRef.current.walkModeActive,
+              fromStart: true,
+            });
+          } else {
+            setAudio((prev) => ({...prev, isPlaying: false, currentTime: approxDuration}));
+          }
+          return;
+        }
+        const utter = new SpeechSynthesisUtterance(sentences[chunkIdx]);
+        utter.lang = 'es-ES';
+        utter.rate = Math.min(2, Math.max(0.75, audioStateRef.current.playbackRate * 0.92));
+        utter.pitch = 0.92;
+        if (esFemale) utter.voice = esFemale;
+
+        if (chunkIdx === 0) {
+          utter.onstart = () => {
+            setAudio((prev) => ({
+              ...prev,
+              isLoadingAudio: false,
+              isPlaying: true,
+              audioEngine: 'speech-fallback',
+              audioNotice: reason,
+              currentTime: 0,
+              duration: approxDuration,
+            }));
+            speechIntervalRef.current = window.setInterval(() => {
+              elapsed += 1;
+              setAudio((prev) => ({
+                ...prev,
+                currentTime: Math.min(approxDuration, elapsed),
+              }));
+            }, 1000);
+          };
+        }
+
+        utter.onend = () => {
+          chunkIdx += 1;
+          speakNext();
+        };
+
+        utter.onerror = (ev) => {
+          if (ev.error === 'canceled' || ev.error === 'interrupted') return;
+          cancelled = true;
+          stopSpeechFallback();
           setAudio((prev) => ({
             ...prev,
-            currentTime: Math.min(approxDuration, elapsed),
+            isLoadingAudio: false,
+            isPlaying: false,
+            audioNotice: reason || 'No se pudo iniciar la lectura por voz en este dispositivo.',
           }));
-        }, 1000);
+        };
+
+        window.speechSynthesis.speak(utter);
       };
 
-      utter.onend = () => {
-        stopSpeechFallback();
-        setAudio((prev) => ({...prev, isPlaying: false, currentTime: approxDuration}));
-      };
-
-      utter.onerror = () => {
-        stopSpeechFallback();
-        setAudio((prev) => ({
-          ...prev,
-          isLoadingAudio: false,
-          isPlaying: false,
-          audioNotice: 'No se pudo iniciar la lectura por voz en este dispositivo.',
-        }));
-      };
-
-      window.speechSynthesis.speak(utter);
+      speakNext();
     },
     [stopSpeechFallback],
   );
@@ -716,7 +770,11 @@ export function AppStateProvider({children}: {children: React.ReactNode}) {
   }, []);
 
   const playChapter = useCallback(
-    async (chapterId: string, mode?: NarrationMode, options?: {walkMode?: boolean}) => {
+    async (
+      chapterId: string,
+      mode?: NarrationMode,
+      options?: {walkMode?: boolean; fromStart?: boolean},
+    ) => {
       const targetMode = mode || audioStateRef.current.narrationMode;
       const chapter = CHAPTERS.find((c) => c.id === chapterId) || CHAPTERS[0];
 
@@ -742,9 +800,11 @@ export function AppStateProvider({children}: {children: React.ReactNode}) {
 
         el.src = url;
         el.playbackRate = audioStateRef.current.playbackRate;
-        const savedPos = progressRef.current.chapterPositions[chapter.id] || 0;
+        const savedPos = options?.fromStart ? 0 : progressRef.current.chapterPositions[chapter.id] || 0;
         if (savedPos > 3) {
           el.currentTime = savedPos;
+        } else {
+          el.currentTime = 0;
         }
 
         await el.play();
@@ -755,6 +815,15 @@ export function AppStateProvider({children}: {children: React.ReactNode}) {
           audioEngine: 'studio',
           audioNotice: null,
         }));
+
+        // Silently prefetch the next chapter in background so transitions are instant with zero pause
+        const idx = CHAPTERS.findIndex((c) => c.id === chapter.id);
+        const upcoming = idx >= 0 && idx + 1 < CHAPTERS.length ? CHAPTERS[idx + 1] : null;
+        if (upcoming) {
+          void fetchOrGetChapterAudio(upcoming, targetMode).catch(() => {
+            // Non-blocking background prefetch
+          });
+        }
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Narración neuronal no disponible; usando voz es-ES del dispositivo.';

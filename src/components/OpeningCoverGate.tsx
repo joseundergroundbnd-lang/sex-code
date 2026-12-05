@@ -1,8 +1,9 @@
 import {useState} from 'react';
-import {Loader2, Download, ShieldCheck, Cloud, ArrowRight} from 'lucide-react';
+import {Loader2, Download, ShieldCheck, Cloud, ArrowRight, Play} from 'lucide-react';
 import {useAppState} from '../context/AppStateContext';
 import {usePWAInstall} from '../hooks/usePWAInstall';
 import {LipsIcon} from './SeductionIcons';
+import {PromoVideoModal} from './PromoVideoModal';
 
 const BOOK_COVER_URL = '/src/assets/images/sex_code_cover_1796476364135.jpg';
 
@@ -15,6 +16,7 @@ export function OpeningCoverGate({onContinueAsGuest}: OpeningCoverGateProps) {
   const {canPromptInstall, isInstalled, promptInstall} = usePWAInstall();
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showPromoVideo, setShowPromoVideo] = useState(false);
 
   const handleGoogleLogin = async () => {
     setLoading(true);
@@ -99,6 +101,15 @@ export function OpeningCoverGate({onContinueAsGuest}: OpeningCoverGateProps) {
               <span>Continuar con Google y guardar progreso</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setShowPromoVideo(true)}
+              className="w-full py-3 px-5 rounded-2xl bg-white/[0.05] hover:bg-[#E11D48]/18 border border-[#C084FC]/35 hover:border-[#E11D48]/55 text-sm font-medium text-[#F4E6F9] inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
+            >
+              <Play className="w-4 h-4 text-[#FF3B6B] fill-[#FF3B6B]" />
+              <span>Ver vídeo de presentación de Valeria</span>
+            </button>
+
             <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 pt-1">
               <button
                 type="button"
@@ -141,6 +152,8 @@ export function OpeningCoverGate({onContinueAsGuest}: OpeningCoverGateProps) {
           </div>
         </div>
       </div>
+
+      <PromoVideoModal open={showPromoVideo} onClose={() => setShowPromoVideo(false)} />
     </div>
   );
 }

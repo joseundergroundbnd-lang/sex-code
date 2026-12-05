@@ -1,5 +1,5 @@
-import {useMemo} from 'react';
-import {CheckCircle2, Circle, ArrowRight, Clock, Headphones} from 'lucide-react';
+import {useMemo, useState} from 'react';
+import {CheckCircle2, Circle, ArrowRight, Clock, Headphones, Play, Download} from 'lucide-react';
 import {useAppState} from '../context/AppStateContext';
 import {CHAPTERS} from '../data/chapters';
 import {FLASHCARDS} from '../data/flashcards';
@@ -12,6 +12,7 @@ import {
   SilkFeatherIcon,
   StilettoIcon,
 } from './SeductionIcons';
+import {PROMO_POSTER_URL, PROMO_VIDEO_URL, PromoVideoModal} from './PromoVideoModal';
 
 const BOOK_COVER_URL = '/src/assets/images/sex_code_cover_1796476364135.jpg';
 
@@ -34,6 +35,7 @@ export function HomeView() {
     setCardsSubTab,
     toggleChallengeCompleted,
   } = useAppState();
+  const [showPromoVideo, setShowPromoVideo] = useState(false);
 
   const dayOfYear = useMemo(() => {
     const now = new Date();
@@ -156,6 +158,15 @@ export function HomeView() {
               >
                 <BlindfoldIcon className="w-4 h-4 text-[#FF3B6B]" />
                 <span>Coach Valeria</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPromoVideo(true)}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-[#9333EA]/18 hover:bg-[#9333EA]/30 border border-[#C084FC]/40 text-sm font-medium text-[#F5E8FA] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Play className="w-4 h-4 text-[#FF3B6B] fill-[#FF3B6B]" />
+                <span>Vídeo oficial</span>
               </button>
             </div>
 
@@ -405,6 +416,66 @@ export function HomeView() {
           </button>
         </div>
       </section>
+
+      {/* Official Valeria Presentation Video Banner (Watch & Download MP4) */}
+      <section className="studio-card rounded-3xl overflow-hidden border border-[#E11D48]/35">
+        <div className="grid grid-cols-1 md:grid-cols-12 items-center gap-6 p-5 sm:p-7">
+          <button
+            type="button"
+            onClick={() => setShowPromoVideo(true)}
+            className="md:col-span-4 lg:col-span-3 relative aspect-[9/16] max-w-[200px] mx-auto md:mx-0 w-full rounded-2xl overflow-hidden ring-1 ring-[#E11D48]/55 shadow-[0_18px_50px_-12px_rgba(225,29,72,0.55)] group cursor-pointer"
+            aria-label="Reproducir vídeo oficial de Valeria"
+          >
+            <img
+              src={PROMO_POSTER_URL}
+              alt="Valeria presenta Radio del Amor y SEX CODE"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            />
+            <div className="absolute inset-0 bg-black/25 group-hover:bg-black/15 transition-colors flex items-center justify-center">
+              <span className="btn-passion w-14 h-14 rounded-full flex items-center justify-center text-white shadow-xl">
+                <Play className="w-6 h-6 ml-0.5 fill-white" />
+              </span>
+            </div>
+          </button>
+
+          <div className="md:col-span-8 lg:col-span-9 space-y-4 text-center md:text-left">
+            <div>
+              <p className="text-xs uppercase tracking-[0.22em] text-[#FF3B6B] font-semibold">
+                Spot Oficial · Radio del Amor · 1:26 HD
+              </p>
+              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-white mt-1">
+                Valeria presenta su programa y SEX CODE
+              </h2>
+              <p className="text-sm text-[#D5C3D2] leading-relaxed mt-2 max-w-2xl mx-auto md:mx-0">
+                Mira o descarga el vídeo oficial con la misma voz sensual de Valeria y música nocturna envolvente: qué es la academia, cuál es su objetivo y cómo usar la radio, el libro, las fichas y el simulador de citas.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-3">
+              <button
+                type="button"
+                onClick={() => setShowPromoVideo(true)}
+                className="btn-passion inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl text-white text-sm font-semibold cursor-pointer whitespace-nowrap"
+              >
+                <Play className="w-4 h-4 fill-white" />
+                <span>Reproducir vídeo con sonido</span>
+              </button>
+
+              <a
+                href={PROMO_VIDEO_URL}
+                download="SEX-CODE-Valeria-Presentacion.mp4"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-[#C084FC]/35 text-sm font-medium text-[#F4E6F9] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-4 h-4 text-[#C084FC]" />
+                <span>Descargar MP4 (Reels / TikTok)</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <PromoVideoModal open={showPromoVideo} onClose={() => setShowPromoVideo(false)} />
     </div>
   );
 }

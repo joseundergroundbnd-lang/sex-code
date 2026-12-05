@@ -7,18 +7,20 @@ interface ChatHistoryItem {
 
 interface ApiReq {
   method?: string;
-  body?: {
-    mode?: 'coach' | 'simulator';
-    message?: string;
-    history?: ChatHistoryItem[];
-    scenario?: {
-      title?: string;
-      setting?: string;
-      personaName?: string;
-      personaTraits?: string;
-      goal?: string;
-    };
-  };
+  body?:
+    | {
+        mode?: 'coach' | 'simulator';
+        message?: string;
+        history?: ChatHistoryItem[];
+        scenario?: {
+          title?: string;
+          setting?: string;
+          personaName?: string;
+          personaTraits?: string;
+          goal?: string;
+        };
+      }
+    | string;
 }
 
 interface ApiRes {
@@ -55,6 +57,8 @@ const sharedAi =
       })
     : null;
 
+const CHAT_MODELS = ['gemini-4-hydrogen', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'] as const;
+
 export default async function handler(req: ApiReq, res: ApiRes) {
   if (req.method !== 'POST') {
     return res.status(405).json({error: 'Method not allowed'});
@@ -67,7 +71,21 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       });
     }
 
-    const {mode, message, history, scenario} = req.body || {};
+    const parsedBody =
+      typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+
+    const {mode, message, history, scenario} = parsedBody as {
+      mode?: 'coach' | 'simulator';
+      message?: string;
+      history?: ChatHistoryItem[];
+      scenario?: {
+        title?: string;
+        setting?: string;
+        personaName?: string;
+        personaTraits?: string;
+        goal?: string;
+      };
+    };
 
     if (!message || typeof message !== 'string' || message.trim().length === 0) {
       return res.status(400).json({error: 'Escribe un mensaje antes de enviarlo.'});
@@ -114,14 +132,24 @@ REGLAS DEL SIMULADOR:
       },
     ];
 
-    const response = await sharedAi.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents,
-      config: {systemInstruction},
-    });
+    let response;
+    let lastError: unknown = null;
+    for (const model of CHAT_MODELS) {
+      try {
+        response = await sharedAi.models.generateContent({
+          model,
+          contents,
+          config: {systemInstruction},
+        });
+        if (response.text?.trim()) break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
 
-    const reply = response.text?.trim();
+    const reply = response?.text?.trim();
     if (!reply) {
+      console.error('Vercel /api/coach/chat all models failed:', lastError);
       return res.status(502).json({error: 'No se recibió respuesta del modelo. Inténtalo de nuevo.'});
     }
 

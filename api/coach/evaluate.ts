@@ -7,11 +7,13 @@ interface ChatHistoryItem {
 
 interface ApiReq {
   method?: string;
-  body?: {
-    history?: ChatHistoryItem[];
-    scenarioTitle?: string;
-    personaName?: string;
-  };
+  body?:
+    | {
+        history?: ChatHistoryItem[];
+        scenarioTitle?: string;
+        personaName?: string;
+      }
+    | string;
 }
 
 interface ApiRes {
@@ -27,6 +29,8 @@ const sharedAi =
       })
     : null;
 
+const EVAL_MODELS = ['gemini-4-hydrogen', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'] as const;
+
 export default async function handler(req: ApiReq, res: ApiRes) {
   if (req.method !== 'POST') {
     return res.status(405).json({error: 'Method not allowed'});
@@ -39,7 +43,14 @@ export default async function handler(req: ApiReq, res: ApiRes) {
       });
     }
 
-    const {history, scenarioTitle, personaName} = req.body || {};
+    const parsedBody =
+      typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+
+    const {history, scenarioTitle, personaName} = parsedBody as {
+      history?: ChatHistoryItem[];
+      scenarioTitle?: string;
+      personaName?: string;
+    };
 
     if (!Array.isArray(history) || history.length < 2) {
       return res.status(400).json({
@@ -63,39 +74,50 @@ IMPORTANTE:
 CONVERSACIÓN:
 ${transcript}`;
 
-    const response = await sharedAi.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            score: {type: Type.INTEGER},
-            summary: {type: Type.STRING},
-            strengths: {type: Type.ARRAY, items: {type: Type.STRING}},
-            improvements: {type: Type.ARRAY, items: {type: Type.STRING}},
-            betterReplies: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  original: {type: Type.STRING},
-                  improved: {type: Type.STRING},
-                  why: {type: Type.STRING},
-                },
-                required: ['original', 'improved', 'why'],
-              },
-            },
-            nextTip: {type: Type.STRING},
-          },
-          required: ['score', 'summary', 'strengths', 'improvements', 'betterReplies', 'nextTip'],
-        },
-      },
-    });
+    let response;
+    let lastError: unknown = null;
 
-    const rawText = response.text?.trim();
+    for (const model of EVAL_MODELS) {
+      try {
+        response = await sharedAi.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                score: {type: Type.INTEGER},
+                summary: {type: Type.STRING},
+                strengths: {type: Type.ARRAY, items: {type: Type.STRING}},
+                improvements: {type: Type.ARRAY, items: {type: Type.STRING}},
+                betterReplies: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      original: {type: Type.STRING},
+                      improved: {type: Type.STRING},
+                      why: {type: Type.STRING},
+                    },
+                    required: ['original', 'improved', 'why'],
+                  },
+                },
+                nextTip: {type: Type.STRING},
+              },
+              required: ['score', 'summary', 'strengths', 'improvements', 'betterReplies', 'nextTip'],
+            },
+          },
+        });
+        if (response.text?.trim()) break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    const rawText = response?.text?.trim();
     if (!rawText) {
+      console.error('Vercel /api/coach/evaluate all models failed:', lastError);
       return res.status(502).json({error: 'No se pudo generar la evaluación.'});
     }
 

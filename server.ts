@@ -319,7 +319,12 @@ ${transcript}`;
           ? `${rawText.slice(0, firstPeriodIdx + 1)} <breath> ${rawText.slice(firstPeriodIdx + 2)}`
           : `<breath> ${rawText}`;
 
-      const voiceName = safeMode === 'coach' ? 'Kore' : 'Zephyr';
+      const voiceName38 = safeMode === 'coach' ? 'Kore' : 'Zephyr';
+      const voiceName25 = safeMode === 'coach' ? 'Kore' : 'Zephyr';
+      const promptFor25 =
+        safeMode === 'coach'
+          ? `Lee en español de España (acento auténtico de Madrid, nunca latinoamericano) con voz femenina sensual, grave, aterciopelada, íntima y cómplice de locutora de radio a medianoche, con ritmo pausado y cercano al micrófono:\n\n${rawText}`
+          : `Lee en español de España (acento auténtico de Madrid, nunca latinoamericano) con voz femenina elegante, grave, sedosa y sugerente de audiolibro nocturno, con ritmo pausado:\n\n${rawText}`;
 
       let ttsResponse;
       try {
@@ -344,7 +349,7 @@ ${transcript}`;
             speechConfig: {
               voiceConfig: {
                 prebuiltVoiceConfig: {
-                  voiceName,
+                  voiceName: voiceName38,
                 },
               },
             },
@@ -352,32 +357,50 @@ ${transcript}`;
         });
       } catch (primaryErr) {
         console.warn('Flagship TTS failed, retrying with gemini-3.8-flash-lite-tts:', primaryErr);
-        ttsResponse = await ttsAi.models.generateContent({
-          model: 'gemini-3.8-flash-lite-tts',
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  text: rawText,
-                  speechMetadata: {
-                    style: stylePrompt,
+        try {
+          ttsResponse = await ttsAi.models.generateContent({
+            model: 'gemini-3.8-flash-lite-tts',
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: rawText,
+                    speechMetadata: {
+                      style: stylePrompt,
+                    },
+                  } as unknown as {text: string},
+                ],
+              },
+            ],
+            config: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: {
+                    voiceName: 'Kore',
                   },
-                } as unknown as {text: string},
-              ],
-            },
-          ],
-          config: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: {
-                  voiceName: 'Kore',
                 },
               },
             },
-          },
-        });
+          });
+        } catch (liteErr) {
+          console.warn('3.8 lite TTS failed, retrying with gemini-2.5-flash-preview-tts:', liteErr);
+          ttsResponse = await ttsAi.models.generateContent({
+            model: 'gemini-2.5-flash-preview-tts',
+            contents: [{role: 'user', parts: [{text: promptFor25}]}],
+            config: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: {
+                    voiceName: voiceName25,
+                  },
+                },
+              },
+            },
+          });
+        }
       }
 
       const inlineData = ttsResponse.candidates?.[0]?.content?.parts?.[0]?.inlineData;
@@ -385,9 +408,31 @@ ${transcript}`;
         return res.status(502).json({error: 'El sintetizador no devolvió audio para este episodio.'});
       }
 
+      const rawBuf = Buffer.from(inlineData.data, 'base64');
+      let finalBase64 = inlineData.data;
+      if (!(rawBuf.length >= 12 && rawBuf.subarray(0, 4).toString('ascii') === 'RIFF')) {
+        const rateMatch = inlineData.mimeType?.match(/rate=(\d+)/i);
+        const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
+        const header = Buffer.alloc(44);
+        header.write('RIFF', 0);
+        header.writeUInt32LE(36 + rawBuf.length, 4);
+        header.write('WAVE', 8);
+        header.write('fmt ', 12);
+        header.writeUInt32LE(16, 16);
+        header.writeUInt16LE(1, 20);
+        header.writeUInt16LE(1, 22);
+        header.writeUInt32LE(sampleRate, 24);
+        header.writeUInt32LE(sampleRate * 2, 28);
+        header.writeUInt16LE(2, 32);
+        header.writeUInt16LE(16, 34);
+        header.write('data', 36);
+        header.writeUInt32LE(rawBuf.length, 40);
+        finalBase64 = Buffer.concat([header, rawBuf]).toString('base64');
+      }
+
       const payload = {
-        audioBase64: inlineData.data,
-        mimeType: inlineData.mimeType || 'audio/wav',
+        audioBase64: finalBase64,
+        mimeType: 'audio/wav',
         createdAt: Date.now(),
       };
       setTtsCache(cacheKey, payload);
